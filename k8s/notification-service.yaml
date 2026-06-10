@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: notification-service
-        image: chatsphereacrkk2026.azurecr.io/notification-service:latest
+        image: chatsphereacr2026.azurecr.io/notification-service:latest
         ports:
         - containerPort: 3003
         resources:
