@@ -1,0 +1,13 @@
+{
+  "name": "notification-service",
+  "version": "1.0.0",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "@azure/service-bus": "^7.9.0",
+    "@azure/identity": "^3.3.0",
+    "@azure/keyvault-secrets": "^4.7.0"
+  }
+}

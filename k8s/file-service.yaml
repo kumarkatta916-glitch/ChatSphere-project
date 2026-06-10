@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: file-service
+  namespace: chatsphere
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: file-service
+  template:
+    metadata:
+      labels:
+        app: file-service
+    spec:
+      containers:
+      - name: file-service
+        image: chatsphereacrkk2026.azurecr.io/file-service:latest
+        ports:
+        - containerPort: 3004
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: file-service
+  namespace: chatsphere
+spec:
+  selector:
+    app: file-service
+  ports:
+  - port: 3004
+    targetPort: 3004
