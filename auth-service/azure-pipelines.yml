@@ -1,0 +1,83 @@
+trigger:
+  branches:
+    include:
+      - main
+
+variables:
+  ACR_NAME: 'chatsphereacr2026'
+  AKS_RESOURCE_GROUP: 'chatsphere-rg'
+  AKS_CLUSTER: 'chatsphere-aks'
+
+stages:
+- stage: Build
+  jobs:
+  - job: BuildAndPush
+    pool:
+      vmImage: 'ubuntu-latest'
+
+    steps:
+    - task: Docker@2
+      displayName: 'Build & Push auth-service'
+      inputs:
+        containerRegistry: 'acr-connection'
+        repository: 'auth-service'
+        command: 'buildAndPush'
+        Dockerfile: 'auth-service/Dockerfile'
+        tags: |
+          $(Build.BuildId)
+          latest
+
+    - task: Docker@2
+      displayName: 'Build & Push chat-service'
+      inputs:
+        containerRegistry: 'acr-connection'
+        repository: 'chat-service'
+        command: 'buildAndPush'
+        Dockerfile: 'chat-service/Dockerfile'
+        tags: |
+          $(Build.BuildId)
+          latest
+
+    - task: Docker@2
+      displayName: 'Build & Push notification-service'
+      inputs:
+        containerRegistry: 'acr-connection'
+        repository: 'notification-service'
+        command: 'buildAndPush'
+        Dockerfile: 'notification-service/Dockerfile'
+        tags: |
+          $(Build.BuildId)
+          latest
+
+    - task: Docker@2
+      displayName: 'Build & Push file-service'
+      inputs:
+        containerRegistry: 'acr-connection'
+        repository: 'file-service'
+        command: 'buildAndPush'
+        Dockerfile: 'file-service/Dockerfile'
+        tags: |
+          $(Build.BuildId)
+          latest
+
+- stage: Deploy
+  dependsOn: Build
+
+  jobs:
+  - job: DeployToAKS
+    pool:
+      vmImage: 'ubuntu-latest'
+
+    steps:
+    - task: KubernetesManifest@0
+      displayName: 'Deploy to AKS'
+      inputs:
+        action: 'deploy'
+        kubernetesServiceConnection: 'aks-connection'
+        namespace: 'chatsphere'
+        manifests: 'k8s/*.yaml'
+        containers: |
+          $(ACR_NAME).azurecr.io/auth-service:$(Build.BuildId)
+          $(ACR_NAME).azurecr.io/chat-service:$(Build.BuildId)
+          $(ACR_NAME).azurecr.io/notification-service:$(Build.BuildId)
+          $(ACR_NAME).azurecr.io/file-service:$(Build.BuildId)
