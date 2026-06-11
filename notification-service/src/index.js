@@ -5,7 +5,7 @@ const { DefaultAzureCredential } = require('@azure/identity');
 async function loadSecrets() {
   const credential = new DefaultAzureCredential();
   const client = new SecretClient(
-    'https://chatsphere-kv.vault.azure.net',
+    'https://chatsphere-kv1.vault.azure.net',
     credential
   );
   process.env.SERVICEBUS_CONNECTION = (await client.getSecret('servicebus-connection')).value;

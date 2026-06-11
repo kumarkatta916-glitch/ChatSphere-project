@@ -12,7 +12,7 @@ app.use(express.json());
 async function loadSecrets() {
   const credential = new DefaultAzureCredential();
   const client = new SecretClient(
-    'https://chatsphere-kv.vault.azure.net',
+    'https://chatsphere-kv1.vault.azure.net',
     credential
   );
   process.env.COSMOS_CONNECTION = (await client.getSecret('cosmos-connection')).value;

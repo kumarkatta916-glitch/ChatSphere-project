@@ -11,7 +11,7 @@ app.use(express.json());
 async function loadSecrets() {
   const credential = new DefaultAzureCredential();
   const client = new SecretClient(
-    'https://chatsphere-kv.vault.azure.net',
+    'https://chatsphere-kv1.vault.azure.net',
     credential
   );
   process.env.SQL_CONNECTION = (await client.getSecret('sql-connection')).value;

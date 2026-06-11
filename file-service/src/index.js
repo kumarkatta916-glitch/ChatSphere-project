@@ -15,7 +15,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 async function loadSecrets() {
   const credential = new DefaultAzureCredential();
   const client = new SecretClient(
-    'https://chatsphere-kv.vault.azure.net',
+    'https://chatsphere-kv1.vault.azure.net',
     credential
   );
   process.env.BLOB_CONNECTION = (await client.getSecret('blob-connection')).value;
