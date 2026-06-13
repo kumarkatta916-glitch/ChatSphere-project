@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: chat-service
-        image: chatsphereacr2026.azurecr.io/chat-service:66
+        image: chatsphereacr2026.azurecr.io/chat-service:67
         imagePullPolicy: Always
         ports:
         - containerPort: 3002
