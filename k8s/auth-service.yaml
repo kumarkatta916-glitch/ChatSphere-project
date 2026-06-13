@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: auth-service
-        image: chatsphereacr2026.azurecr.io/auth-service:37
+        image: chatsphereacr2026.azurecr.io/auth-service:41
         ports:
         - containerPort: 3001
         resources:
