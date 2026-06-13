@@ -154,7 +154,13 @@ export default function Chat() {
 
       <div style={{ width: 280, borderRight: "1px solid #ddd", display: "flex", flexDirection: "column" }}>
         <div style={{ padding: 12, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <b>{user.username}</b>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }} onClick={function(){ navigate("/settings"); }}>
+            <img
+              src={user.profilePic || "https://ui-avatars.com/api/?name=" + user.username + "&size=32&background=00a884&color=fff"}
+              alt="me" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }}
+            />
+            <b>{user.username}</b>
+          </div>
           <button onClick={logout} style={{ fontSize: 12 }}>Logout</button>
         </div>
 
