@@ -59,4 +59,56 @@ router.get('/:roomId', async (req, res) => {
   }
 });
 
+// In-memory typing status: { roomId: { userId: timestamp } }
+const typingUsers = {};
+
+// POST /typing — mark a user as typing in a room
+router.post('/typing', (req, res) => {
+  const { roomId, userId } = req.body;
+  if (!typingUsers[roomId]) typingUsers[roomId] = {};
+  typingUsers[roomId][userId] = Date.now();
+  res.json({ ok: true });
+});
+
+// GET /typing/:roomId — get who's typing (excluding stale entries > 3s old)
+router.get('/typing/:roomId', (req, res) => {
+  const { roomId } = req.params;
+  const now = Date.now();
+  const active = [];
+  if (typingUsers[roomId]) {
+    for (const [userId, ts] of Object.entries(typingUsers[roomId])) {
+      if (now - ts < 3000) active.push(userId);
+    }
+  }
+  res.json({ typing: active });
+});
+
+// POST /read — mark messages as read by a user
+router.post('/read', async (req, res) => {
+  try {
+    const { roomId, userId } = req.body;
+    const cosmosClient = new CosmosClient(process.env.COSMOS_CONNECTION);
+    const container = cosmosClient
+      .database('chatsphere-db')
+      .container('messages');
+
+    const { resources } = await container.items.query({
+      query: 'SELECT * FROM c WHERE c.roomId = @roomId',
+      parameters: [{ name: '@roomId', value: roomId }]
+    }).fetchAll();
+
+    for (const msg of resources) {
+      if (!msg.readBy.includes(userId)) {
+        msg.readBy.push(userId);
+        await container.item(msg.id, msg.roomId).replace(msg);
+      }
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Read receipt error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;
