@@ -134,4 +134,42 @@ router.get('/status/:userId', async (req, res) => {
   }
 });
 
+// UPDATE PROFILE — save profilePic URL and other info
+router.put('/profile', async (req, res) => {
+  try {
+    const { userId, profilePic, username, phone } = req.body;
+    const pool = await sql.connect(process.env.SQL_CONNECTION);
+
+    await pool.request()
+      .input('id', sql.Int, userId)
+      .input('profilePic', sql.NVarChar, profilePic)
+      .input('username', sql.NVarChar, username)
+      .input('phone', sql.NVarChar, phone)
+      .query(`UPDATE Users SET profilePic = @profilePic, username = @username, phone = @phone WHERE id = @id`);
+
+    res.json({ message: 'Profile updated' });
+  } catch (err) {
+    if (err.number === 2627) {
+      return res.status(409).json({ error: 'Username already taken' });
+    }
+    console.error('Profile update error:', err);
+    res.status(500).json({ error: 'Update failed' });
+  }
+});
+
+// GET PROFILE — fetch latest user info
+router.get('/profile/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const pool = await sql.connect(process.env.SQL_CONNECTION);
+    const result = await pool.request()
+      .input('id', sql.Int, userId)
+      .query('SELECT id, username, email, phone, dob, profilePic, status, lastSeen FROM Users WHERE id = @id');
+    res.json(result.recordset[0] || {});
+  } catch (err) {
+    console.error('Get profile error:', err);
+    res.status(500).json({ error: 'Fetch failed' });
+  }
+});
+
 module.exports = router;
