@@ -1,0 +1,231 @@
+import { useState, useEffect, useRef } from "react";
+import axios from "axios";
+import { useNavigate } from "react-router-dom";
+import { API_BASE } from "../config";
+
+export default function Chat() {
+  const [messages, setMessages] = useState([]);
+  const [text, setText] = useState("");
+  const [file, setFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [conversations, setConversations] = useState([]); // [{roomId, username, userId}]
+  const [activeChat, setActiveChat] = useState(null); // {roomId, username, userId}
+
+  const user = JSON.parse(localStorage.getItem("user") || "null");
+  const navigate = useNavigate();
+  const bottomRef = useRef(null);
+
+  // Load saved conversations on mount
+  useEffect(() => {
+    if (!user) { navigate("/"); return; }
+    const saved = JSON.parse(localStorage.getItem(`conversations_${user.id}`) || "[]");
+    setConversations(saved);
+    if (saved.length > 0) setActiveChat(saved[0]);
+  }, []);
+
+  // Poll messages for the active chat room
+  useEffect(() => {
+    if (!activeChat) return;
+    fetchMessages();
+    const interval = setInterval(fetchMessages, 3000);
+    return () => clearInterval(interval);
+  }, [activeChat]);
+
+  const fetchMessages = async () => {
+    if (!activeChat) return;
+    try {
+      const res = await axios.get(`${API_BASE}/messages/${activeChat.roomId}`);
+      setMessages(res.data);
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleSearch = async (e) => {
+    const value = e.target.value;
+    setSearchQuery(value);
+    if (!value.trim()) { setSearchResults([]); return; }
+    try {
+      const res = await axios.get(`${API_BASE}/auth/search?q=${value}`);
+      setSearchResults(res.data.filter(u => u.id !== user.id));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const openChatWith = (otherUser) => {
+    const roomId = [user.id, otherUser.id].sort((a, b) => a - b).join('_');
+    const chat = { roomId, username: otherUser.username, userId: otherUser.id };
+
+    setActiveChat(chat);
+    setSearchQuery("");
+    setSearchResults([]);
+
+    // Add to conversations list if not already present
+    setConversations(prev => {
+      const exists = prev.find(c => c.roomId === roomId);
+      const updated = exists ? prev : [chat, ...prev];
+      localStorage.setItem(`conversations_${user.id}`, JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const sendMessage = async (e) => {
+    e.preventDefault();
+    if (!text.trim() || !activeChat) return;
+    try {
+      await axios.post(`${API_BASE}/messages`, {
+        roomId: activeChat.roomId, userId: String(user.id), username: user.username, text
+      });
+      setText("");
+      fetchMessages();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleFileUpload = async () => {
+    if (!file || !activeChat) return;
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("roomId", activeChat.roomId);
+      formData.append("userId", String(user.id));
+
+      const res = await axios.post(`${API_BASE}/upload`, formData, {
+        headers: { "Content-Type": "multipart/form-data" }
+      });
+
+      await axios.post(`${API_BASE}/messages`, {
+        roomId: activeChat.roomId,
+        userId: String(user.id),
+        username: user.username,
+        text: `📎 Shared a file: ${res.data.originalName}`,
+        fileUrl: res.data.url
+      });
+
+      setFile(null);
+      fetchMessages();
+    } catch (err) {
+      console.error(err);
+      alert("File upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const logout = () => {
+    localStorage.clear();
+    navigate("/");
+  };
+
+  return (
+    <div style={{ display: "flex", height: "100vh", fontFamily: "sans-serif" }}>
+
+      {/* SIDEBAR */}
+      <div style={{ width: 280, borderRight: "1px solid #ddd", display: "flex", flexDirection: "column" }}>
+        <div style={{ padding: 12, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <b>{user.username}</b>
+          <button onClick={logout} style={{ fontSize: 12 }}>Logout</button>
+        </div>
+
+        {/* Search */}
+        <div style={{ position: "relative", padding: 10 }}>
+          <input
+            type="text"
+            placeholder="🔍 Search users..."
+            value={searchQuery}
+            onChange={handleSearch}
+            style={{ width: "100%", padding: 8, borderRadius: 20, border: "1px solid #ccc", outline: "none", boxSizing: "border-box" }}
+          />
+          {searchResults.length > 0 && (
+            <div style={{
+              position: "absolute", top: "100%", left: 10, right: 10,
+              background: "#fff", border: "1px solid #ddd", borderRadius: 8,
+              boxShadow: "0 2px 8px rgba(0,0,0,0.1)", zIndex: 10, maxHeight: 200, overflowY: "auto"
+            }}>
+              {searchResults.map((u) => (
+                <div key={u.id} style={{ padding: 10, borderBottom: "1px solid #eee", cursor: "pointer" }}
+                  onClick={() => openChatWith(u)}>
+                  <b>{u.username}</b> <span style={{ color: "#888", fontSize: 12 }}>({u.email})</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Conversations List */}
+        <div style={{ flex: 1, overflowY: "auto" }}>
+          {conversations.length === 0 && (
+            <p style={{ padding: 10, color: "#888", fontSize: 13 }}>No chats yet. Search a user to start chatting.</p>
+          )}
+          {conversations.map((c) => (
+            <div
+              key={c.roomId}
+              onClick={() => setActiveChat(c)}
+              style={{
+                padding: 12, cursor: "pointer", borderBottom: "1px solid #f0f0f0",
+                background: activeChat?.roomId === c.roomId ? "#e8f0fe" : "transparent"
+              }}
+            >
+              <b>{c.username}</b>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* CHAT WINDOW */}
+      <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+        {!activeChat ? (
+          <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "#888" }}>
+            Search for a user on the left to start chatting
+          </div>
+        ) : (
+          <>
+            <div style={{ padding: 12, borderBottom: "1px solid #ddd" }}>
+              <h3 style={{ margin: 0 }}>{activeChat.username}</h3>
+            </div>
+
+            <div style={{ flex: 1, overflowY: "auto", padding: 10 }}>
+              {messages.map((m) => (
+                <div key={m.id} style={{ marginBottom: 8, textAlign: m.userId === String(user.id) ? "right" : "left" }}>
+                  <div style={{
+                    display: "inline-block", padding: "6px 12px", borderRadius: 12,
+                    background: m.userId === String(user.id) ? "#dcf8c6" : "#f1f0f0",
+                    maxWidth: "70%"
+                  }}>
+                    {m.text}
+                    {m.fileUrl && (
+                      <div>
+                        <a href={m.fileUrl} target="_blank" rel="noreferrer">View File</a>
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 10, color: "#888" }}>{new Date(m.timestamp).toLocaleTimeString()}</div>
+                </div>
+              ))}
+              <div ref={bottomRef} />
+            </div>
+
+            <form onSubmit={sendMessage} style={{ display: "flex", padding: 10, gap: 5, borderTop: "1px solid #ddd" }}>
+              <input value={text} onChange={(e) => setText(e.target.value)}
+                placeholder="Type a message..." style={{ flex: 1, padding: 8 }} />
+              <button type="submit" style={{ padding: "8px 16px" }}>Send</button>
+            </form>
+
+            <div style={{ display: "flex", padding: "0 10px 10px", gap: 5, alignItems: "center" }}>
+              <input type="file" onChange={(e) => setFile(e.target.files[0])} />
+              <button onClick={handleFileUpload} disabled={!file || uploading} style={{ padding: "6px 12px" }}>
+                {uploading ? "Uploading..." : "Upload File"}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

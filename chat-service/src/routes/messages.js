@@ -6,7 +6,7 @@ const { ServiceBusClient } = require('@azure/service-bus');
 // POST / — Send a new message
 router.post('/', async (req, res) => {
   try {
-    const { roomId, userId, username, text } = req.body;
+    const { roomId, userId, username, text, fileUrl } = req.body;
     const cosmosClient = new CosmosClient(process.env.COSMOS_CONNECTION);
     const container = cosmosClient
       .database('chatsphere-db')
@@ -18,6 +18,7 @@ router.post('/', async (req, res) => {
       userId,
       username,
       text,
+      fileUrl: fileUrl || null,
       timestamp: new Date().toISOString(),
       reactions: [],
       readBy: [userId]
