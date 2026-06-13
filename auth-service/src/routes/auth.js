@@ -104,4 +104,34 @@ router.get('/search', async (req, res) => {
   }
 });
 
+// LOGOUT — set user offline
+router.post('/logout', async (req, res) => {
+  try {
+    const { userId } = req.body;
+    const pool = await sql.connect(process.env.SQL_CONNECTION);
+    await pool.request()
+      .input('id', sql.Int, userId)
+      .query("UPDATE Users SET status = 'offline', lastSeen = GETDATE() WHERE id = @id");
+    res.json({ message: 'Logged out' });
+  } catch (err) {
+    console.error('Logout error:', err);
+    res.status(500).json({ error: 'Logout failed' });
+  }
+});
+
+// GET STATUS — for showing online/offline of a specific user
+router.get('/status/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const pool = await sql.connect(process.env.SQL_CONNECTION);
+    const result = await pool.request()
+      .input('id', sql.Int, userId)
+      .query('SELECT status, lastSeen FROM Users WHERE id = @id');
+    res.json(result.recordset[0] || {});
+  } catch (err) {
+    console.error('Status error:', err);
+    res.status(500).json({ error: 'Status fetch failed' });
+  }
+});
+
 module.exports = router;
