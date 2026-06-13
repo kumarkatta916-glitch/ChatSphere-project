@@ -12,22 +12,29 @@ router.get('/health', (req, res) => {
 // REGISTER — creates a new user account
 router.post('/register', async (req, res) => {
   try {
-    const { username, email, password } = req.body;
+    const { username, email, phone, dob, password } = req.body;
 
-    // bcrypt.hash(password, 12) — 12 = cost factor, higher = slower = more secure
+    if (!username || !email || !phone || !dob || !password) {
+      return res.status(400).json({ error: 'All fields are required' });
+    }
+
     const hashedPassword = await bcrypt.hash(password, 12);
-
     const pool = await sql.connect(process.env.SQL_CONNECTION);
 
-    // Parameterized query (@username etc.) PREVENTS SQL injection attacks
     await pool.request()
       .input('username', sql.NVarChar, username)
       .input('email', sql.NVarChar, email)
+      .input('phone', sql.NVarChar, phone)
+      .input('dob', sql.Date, dob)
       .input('password', sql.NVarChar, hashedPassword)
-      .query('INSERT INTO Users (username, email, password) VALUES (@username, @email, @password)');
+      .query(`INSERT INTO Users (username, email, phone, dob, password, status)
+              VALUES (@username, @email, @phone, @dob, @password, 'offline')`);
 
     res.json({ message: 'User registered successfully' });
   } catch (err) {
+    if (err.number === 2627) {
+      return res.status(409).json({ error: 'Username or email already exists' });
+    }
     console.error('Register error:', err);
     res.status(500).json({ error: 'Registration failed' });
   }
@@ -46,22 +53,54 @@ router.post('/login', async (req, res) => {
 
     const user = result.recordset[0];
 
-    // bcrypt.compare() checks password against the stored hash — secure comparison
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    // jwt.sign() creates a token with payload {userId, username}, expires in 24 hours
+    // Mark user online
+    await pool.request()
+      .input('id', sql.Int, user.id)
+      .query("UPDATE Users SET status = 'online' WHERE id = @id");
+
     const token = jwt.sign(
       { userId: user.id, username: user.username },
       process.env.JWT_SECRET,
       { expiresIn: '24h' }
     );
 
-    res.json({ token, user: { id: user.id, username: user.username } });
+    res.json({
+      token,
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        phone: user.phone,
+        dob: user.dob,
+        profilePic: user.profilePic
+      }
+    });
   } catch (err) {
     console.error('Login error:', err);
     res.status(500).json({ error: 'Login failed' });
+  }
+});
+
+// SEARCH USERS — GET /auth/search?q=keyword
+router.get('/search', async (req, res) => {
+  try {
+    const { q } = req.query;
+    if (!q || q.trim() === '') return res.json([]);
+
+    const pool = await sql.connect(process.env.SQL_CONNECTION);
+
+    const result = await pool.request()
+      .input('query', sql.NVarChar, `%${q}%`)
+      .query('SELECT id, username, email FROM Users WHERE username LIKE @query OR email LIKE @query');
+
+    res.json(result.recordset);
+  } catch (err) {
+    console.error('Search error:', err);
+    res.status(500).json({ error: 'Search failed' });
   }
 });
 
