@@ -35,7 +35,8 @@ app.post('/upload', upload.single('file'), async (req, res) => {
       .getContainerClient('chat-files');
 
     // Hierarchical blob name: roomId/userId/timestamp-filename
-    const blobName = `${roomId}/${userId}/${Date.now()}-${file.originalname}`;
+    const safeFilename = file.originalname.replace(/[^a-zA-Z0-9.\-_]/g, '_');
+    const blobName = `${roomId}/${userId}/${Date.now()}-${safeFilename}`;
     const blockBlobClient = containerClient.getBlockBlobClient(blobName);
 
     await blockBlobClient.uploadData(file.buffer, {
@@ -66,7 +67,8 @@ app.post('/upload/profile', upload.single('file'), async (req, res) => {
     const containerClient = blobServiceClient
       .getContainerClient('profile-pics');
 
-    const blobName = `${userId}-${Date.now()}-${file.originalname}`;
+    const safeFilename = file.originalname.replace(/[^a-zA-Z0-9.\-_]/g, '_');
+    const blobName = `${userId}-${Date.now()}-${safeFilename}`;
     const blockBlobClient = containerClient.getBlockBlobClient(blobName);
 
     await blockBlobClient.uploadData(file.buffer, {
