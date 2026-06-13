@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: file-service
-        image: chatsphereacr2026.azurecr.io/file-service:latest
+        image: chatsphereacr2026.azurecr.io/file-service:37
         ports:
         - containerPort: 3004
         resources:
