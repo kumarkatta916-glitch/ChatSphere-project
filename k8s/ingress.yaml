@@ -6,6 +6,9 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/limit-rps: "10"
     nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/affinity: "cookie"
 
 spec:
   ingressClassName: nginx
@@ -45,3 +48,10 @@ spec:
             name: file-service
             port:
               number: 3004
+      - path: /socket.io
+        pathType: Prefix
+        backend:
+          service:
+            name: chat-service
+            port:
+              number: 3002       
