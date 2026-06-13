@@ -14,6 +14,7 @@ export default function Chat() {
   const [conversations, setConversations] = useState([]);
   const [activeChat, setActiveChat] = useState(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [partnerStatus, setPartnerStatus] = useState(null);
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
   const navigate = useNavigate();
@@ -30,6 +31,21 @@ export default function Chat() {
     if (!activeChat) return;
     fetchMessages();
     const interval = setInterval(fetchMessages, 3000);
+    return () => clearInterval(interval);
+  }, [activeChat]);
+
+  useEffect(() => {
+    if (!activeChat) return;
+    const fetchStatus = async () => {
+      try {
+        const res = await axios.get(API_BASE + "/auth/status/" + activeChat.userId);
+        setPartnerStatus(res.data);
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    fetchStatus();
+    const interval = setInterval(fetchStatus, 5000);
     return () => clearInterval(interval);
   }, [activeChat]);
 
@@ -123,7 +139,12 @@ export default function Chat() {
     }
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await axios.post(API_BASE + "/auth/logout", { userId: user.id });
+    } catch (err) {
+      console.error(err);
+    }
     localStorage.clear();
     navigate("/");
   };
@@ -193,6 +214,13 @@ export default function Chat() {
           <>
             <div style={{ padding: 12, borderBottom: "1px solid #ddd" }}>
               <h3 style={{ margin: 0 }}>{activeChat.username}</h3>
+              <span style={{ fontSize: 12, color: partnerStatus?.status === "online" ? "#00a884" : "#888" }}>
+                {partnerStatus?.status === "online"
+                  ? "online"
+                  : partnerStatus?.lastSeen
+                    ? "last seen " + new Date(partnerStatus.lastSeen).toLocaleString()
+                    : ""}
+              </span>
             </div>
 
             <div style={{ flex: 1, overflowY: "auto", padding: 10 }}>
