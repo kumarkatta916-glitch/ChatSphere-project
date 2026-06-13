@@ -26,6 +26,10 @@ router.post('/', async (req, res) => {
 
     const { resource } = await container.items.create(message);
 
+    // Emit real-time event to room
+    const io = req.app.get('io');
+    if (io) io.to(roomId).emit('newMessage', resource);
+
     // Publish to Service Bus
     const sbClient = new ServiceBusClient(process.env.SERVICEBUS_CONNECTION);
     const sender = sbClient.createSender('message-queue');
@@ -103,6 +107,9 @@ router.post('/read', async (req, res) => {
         await container.item(msg.id, msg.roomId).replace(msg);
       }
     }
+
+    const io = req.app.get('io');
+    if (io) io.to(roomId).emit('messagesRead', { userId });
 
     res.json({ ok: true });
   } catch (err) {

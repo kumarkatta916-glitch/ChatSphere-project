@@ -15,6 +15,7 @@ export default function Chat() {
   const [activeChat, setActiveChat] = useState(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [partnerStatus, setPartnerStatus] = useState(null);
+  const [typingUser, setTypingUser] = useState(false);
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
   const navigate = useNavigate();
@@ -25,6 +26,10 @@ export default function Chat() {
     const saved = JSON.parse(localStorage.getItem("conversations_" + user.id) || "[]");
     setConversations(saved);
     if (saved.length > 0) setActiveChat(saved[0]);
+
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission();
+    }
   }, []);
 
   useEffect(() => {
@@ -49,12 +54,43 @@ export default function Chat() {
     return () => clearInterval(interval);
   }, [activeChat]);
 
+  useEffect(() => {
+    if (!activeChat) return;
+    const checkTyping = async () => {
+      try {
+        const res = await axios.get(API_BASE + "/messages/typing/" + activeChat.roomId);
+        setTypingUser(res.data.typing.includes(String(activeChat.userId)));
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const interval = setInterval(checkTyping, 1500);
+    return () => clearInterval(interval);
+  }, [activeChat]);
+
   const fetchMessages = async () => {
     if (!activeChat) return;
     try {
       const res = await axios.get(API_BASE + "/messages/" + activeChat.roomId);
-      setMessages(res.data);
+      const newMessages = res.data;
+
+      // Notify if a new message arrived from the other person and tab is hidden
+      if (messages.length > 0 && newMessages.length > messages.length) {
+        const latest = newMessages[newMessages.length - 1];
+        if (latest.userId !== String(user.id) && document.hidden) {
+          if ("Notification" in window && Notification.permission === "granted") {
+            new Notification("New message from " + latest.username, {
+              body: latest.fileUrl ? "📎 Sent a file" : latest.text,
+              icon: activeChat.username ? undefined : undefined
+            });
+          }
+        }
+      }
+
+      setMessages(newMessages);
       bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+
+      axios.post(API_BASE + "/messages/read", { roomId: activeChat.roomId, userId: String(user.id) }).catch(()=>{});
     } catch (err) {
       console.error(err);
     }
@@ -220,12 +256,14 @@ export default function Chat() {
           <>
             <div style={{ padding: 12, borderBottom: "1px solid #ddd" }}>
               <h3 style={{ margin: 0 }}>{activeChat.username}</h3>
-              <span style={{ fontSize: 12, color: partnerStatus?.status === "online" ? "#00a884" : "#888" }}>
-                {partnerStatus?.status === "online"
-                  ? "online"
-                  : partnerStatus?.lastSeen
-                    ? "last seen " + new Date(partnerStatus.lastSeen).toLocaleString()
-                    : ""}
+              <span style={{ fontSize: 12, color: typingUser ? "#00a884" : (partnerStatus?.status === "online" ? "#00a884" : "#888") }}>
+                {typingUser
+                  ? "typing..."
+                  : partnerStatus?.status === "online"
+                    ? "online"
+                    : partnerStatus?.lastSeen
+                      ? "last seen " + new Date(partnerStatus.lastSeen).toLocaleString()
+                      : ""}
               </span>
             </div>
 
@@ -253,7 +291,14 @@ export default function Chat() {
                         </div>
                       )}
                     </div>
-                    <div style={{ fontSize: 10, color: "#888" }}>{new Date(m.timestamp).toLocaleTimeString()}</div>
+                    <div style={{ fontSize: 10, color: "#888" }}>
+                      {new Date(m.timestamp).toLocaleTimeString()}
+                      {m.userId === String(user.id) && (
+                        <span style={{ marginLeft: 4, color: m.readBy && m.readBy.includes(String(activeChat.userId)) ? "#53bdeb" : "#888" }}>
+                          {m.readBy && m.readBy.includes(String(activeChat.userId)) ? "✓✓" : "✓"}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -270,7 +315,10 @@ export default function Chat() {
                   <EmojiPicker onEmojiClick={onEmojiClick} />
                 </div>
               )}
-              <input value={text} onChange={function(e){ setText(e.target.value); }}
+              <input value={text} onChange={function(e){
+                setText(e.target.value);
+                axios.post(API_BASE + "/messages/typing", { roomId: activeChat.roomId, userId: String(user.id) }).catch(()=>{});
+              }}
                 placeholder="Type a message..." style={{ flex: 1, padding: 8 }} />
               <button type="submit" style={{ padding: "8px 16px" }}>Send</button>
             </form>
