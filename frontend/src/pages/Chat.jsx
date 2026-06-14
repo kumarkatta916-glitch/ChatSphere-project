@@ -3,6 +3,7 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { API_BASE } from "../config";
 import EmojiPicker from "emoji-picker-react";
+import { io } from "socket.io-client";
 
 export default function Chat() {
   const [messages, setMessages] = useState([]);
@@ -16,10 +17,12 @@ export default function Chat() {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [partnerStatus, setPartnerStatus] = useState(null);
   const [typingUser, setTypingUser] = useState(false);
+  const [socketReady, setSocketReady] = useState(false);
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
   const navigate = useNavigate();
   const bottomRef = useRef(null);
+  const socketRef = useRef(null);
 
   useEffect(() => {
     if (!user) { navigate("/"); return; }
@@ -30,14 +33,65 @@ export default function Chat() {
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission();
     }
+
+    const socket = io(API_BASE, { transports: ["polling", "websocket"] });
+    socketRef.current = socket;
+    socket.on("connect", function(){ setSocketReady(true); });
+
+    return () => socket.disconnect();
   }, []);
 
   useEffect(() => {
-    if (!activeChat) return;
+    if (!activeChat || !socketReady) return;
     fetchMessages();
-    const interval = setInterval(fetchMessages, 3000);
-    return () => clearInterval(interval);
-  }, [activeChat]);
+
+    const socket = socketRef.current;
+    socket.emit("joinRoom", activeChat.roomId);
+
+    const onNewMessage = (msg) => {
+      if (msg.roomId === activeChat.roomId) {
+        setMessages(prev => [...prev, msg]);
+        setTimeout(function(){ bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, 50);
+        if (msg.userId !== String(user.id)) {
+          axios.post(API_BASE + "/messages/read", { roomId: activeChat.roomId, userId: String(user.id) }).catch(function(){});
+          if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+            new Notification("New message from " + msg.username, { body: msg.fileUrl ? "📎 Sent a file" : msg.text });
+          }
+        }
+      }
+    };
+
+    const onTyping = function(data) {
+      if (data.userId === String(activeChat.userId)) {
+        setTypingUser(true);
+        clearTimeout(socket._typingTimeout);
+        socket._typingTimeout = setTimeout(function(){ setTypingUser(false); }, 2000);
+      }
+    };
+
+    const onMessagesRead = function(data) {
+      if (data.userId === String(activeChat.userId)) {
+        setMessages(function(prev) {
+          return prev.map(function(m) {
+            if (m.userId === String(user.id) && (!m.readBy || !m.readBy.includes(data.userId))) {
+              return Object.assign({}, m, { readBy: (m.readBy || []).concat(data.userId) });
+            }
+            return m;
+          });
+        });
+      }
+    };
+
+    socket.on("newMessage", onNewMessage);
+    socket.on("typing", onTyping);
+    socket.on("messagesRead", onMessagesRead);
+
+    return () => {
+      socket.off("newMessage", onNewMessage);
+      socket.off("typing", onTyping);
+      socket.off("messagesRead", onMessagesRead);
+    };
+  }, [activeChat, socketReady]);
 
   useEffect(() => {
     if (!activeChat) return;
@@ -54,43 +108,13 @@ export default function Chat() {
     return () => clearInterval(interval);
   }, [activeChat]);
 
-  useEffect(() => {
-    if (!activeChat) return;
-    const checkTyping = async () => {
-      try {
-        const res = await axios.get(API_BASE + "/messages/typing/" + activeChat.roomId);
-        setTypingUser(res.data.typing.includes(String(activeChat.userId)));
-      } catch (err) {
-        console.error(err);
-      }
-    };
-    const interval = setInterval(checkTyping, 1500);
-    return () => clearInterval(interval);
-  }, [activeChat]);
-
   const fetchMessages = async () => {
     if (!activeChat) return;
     try {
       const res = await axios.get(API_BASE + "/messages/" + activeChat.roomId);
-      const newMessages = res.data;
-
-      // Notify if a new message arrived from the other person and tab is hidden
-      if (messages.length > 0 && newMessages.length > messages.length) {
-        const latest = newMessages[newMessages.length - 1];
-        if (latest.userId !== String(user.id) && document.hidden) {
-          if ("Notification" in window && Notification.permission === "granted") {
-            new Notification("New message from " + latest.username, {
-              body: latest.fileUrl ? "📎 Sent a file" : latest.text,
-              icon: activeChat.username ? undefined : undefined
-            });
-          }
-        }
-      }
-
-      setMessages(newMessages);
-      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-
-      axios.post(API_BASE + "/messages/read", { roomId: activeChat.roomId, userId: String(user.id) }).catch(()=>{});
+      setMessages(res.data);
+      setTimeout(function(){ bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, 50);
+      axios.post(API_BASE + "/messages/read", { roomId: activeChat.roomId, userId: String(user.id) }).catch(function(){});
     } catch (err) {
       console.error(err);
     }
@@ -134,7 +158,6 @@ export default function Chat() {
       });
       setText("");
       setShowEmojiPicker(false);
-      fetchMessages();
     } catch (err) {
       console.error(err);
     }
@@ -166,7 +189,6 @@ export default function Chat() {
       });
 
       setFile(null);
-      fetchMessages();
     } catch (err) {
       console.error(err);
       alert("File upload failed");
@@ -317,7 +339,7 @@ export default function Chat() {
               )}
               <input value={text} onChange={function(e){
                 setText(e.target.value);
-                axios.post(API_BASE + "/messages/typing", { roomId: activeChat.roomId, userId: String(user.id) }).catch(()=>{});
+                if (socketRef.current) socketRef.current.emit("typing", { roomId: activeChat.roomId, userId: String(user.id) });
               }}
                 placeholder="Type a message..." style={{ flex: 1, padding: 8 }} />
               <button type="submit" style={{ padding: "8px 16px" }}>Send</button>

@@ -9,12 +9,19 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     nginx.ingress.kubernetes.io/affinity: "cookie"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
 
 spec:
   ingressClassName: nginx
 
+  tls:
+  - hosts:
+    - 20.247.52.208.nip.io
+    secretName: chatsphere-tls
+
   rules:
-  - http:
+  - host: 20.247.52.208.nip.io
+    http:
       paths:
 
       - path: /auth
@@ -48,10 +55,11 @@ spec:
             name: file-service
             port:
               number: 3004
+
       - path: /socket.io
         pathType: Prefix
         backend:
           service:
             name: chat-service
             port:
-              number: 3002       
+              number: 3002

@@ -118,4 +118,30 @@ router.post('/read', async (req, res) => {
   }
 });
 
+// GET /conversations/:userId — list all rooms this user has messages in
+router.get('/conversations/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const cosmosClient = new CosmosClient(process.env.COSMOS_CONNECTION);
+    const container = cosmosClient.database('chatsphere-db').container('messages');
+
+    const { resources } = await container.items.query({
+      query: 'SELECT DISTINCT c.roomId, c.userId, c.username FROM c WHERE CONTAINS(c.roomId, @userId)',
+      parameters: [{ name: '@userId', value: userId }]
+    }).fetchAll();
+
+    // Build unique room list with the OTHER user's info
+    const rooms = {};
+    for (const r of resources) {
+      if (r.userId !== userId) {
+        rooms[r.roomId] = { roomId: r.roomId, userId: r.userId, username: r.username };
+      }
+    }
+    res.json(Object.values(rooms));
+  } catch (err) {
+    console.error('Conversations error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;

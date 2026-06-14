@@ -1,1 +1,1 @@
-export const API_BASE = "http://20.247.52.208";
+export const API_BASE = "https://20.247.52.208.nip.io";
