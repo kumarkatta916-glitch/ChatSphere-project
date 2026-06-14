@@ -26,9 +26,10 @@ export default function Chat() {
 
   useEffect(() => {
     if (!user) { navigate("/"); return; }
-    const saved = JSON.parse(localStorage.getItem("conversations_" + user.id) || "[]");
-    setConversations(saved);
-    if (saved.length > 0) setActiveChat(saved[0]);
+    axios.get(API_BASE + "/messages/conversations/" + user.id).then(function(res){
+      setConversations(res.data);
+      if (res.data.length > 0) setActiveChat(res.data[0]);
+    }).catch(function(err){ console.error(err); });
 
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission();
